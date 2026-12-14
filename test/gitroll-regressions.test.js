@@ -1,7 +1,7 @@
 // Regression checks for GitRoll scan 7KG4Iqv7VlORuwEd6AIs (oemasync/employee-cms).
 // The app is an interactive CLI wired to MySQL/inquirer at require time, so these
 // tests assert the static properties the scan flagged, plus syntax validity.
-// Run: node --test test/
+// Run: node --test test/gitroll-regressions.test.js
 "use strict";
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
