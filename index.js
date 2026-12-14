@@ -10,6 +10,10 @@ let currRole;
 let currManager;
 let currEmployee;
 
+function fullName(employee) {
+    return employee.first_name + " " + employee.last_name;
+}
+
 //functions
 function exec() {
     inquirer.prompt(menu.mainMenu).then(function (response) {
@@ -141,9 +145,10 @@ function employeesByManager() {
     connection.query("SELECT * FROM employee WHERE role_id = ?", ["1"], function (err, res) {
         if (err) throw err;
         const name = [];
-        for (let i = 0; i < res.length; i++) {
-            name[i] = res[i].first_name + " " + res[i].last_name;
-            managers.push(name[i]);
+        for (const employee of res) {
+            const employeeName = fullName(employee);
+            name.push(employeeName);
+            managers.push(employeeName);
         }
         inquirer.prompt({
             type: "list",
@@ -151,19 +156,36 @@ function employeesByManager() {
             message: "Please choose employee's manager: ",
             choices: managers
         }).then(function (answer) {
-            for (let i = 0; i < res.length; i++) {
-                if (name[i] === answer.managerSelect) {
-                    currManager = res[i].id;
-                    console.log("currManager:" + currManager);
-                    connection.query("SELECT * FROM employee WHERE manager_id = ?", [currManager], function (err, res) {
-                        if (err) throw err;
-                        console.table(res);
-                        sortEmployees();
-                    });
-                    break;
-                }
+            const manager = res.find(function (employee, index) {
+                return name[index] === answer.managerSelect;
+            });
+            if (manager) {
+                currManager = manager.id;
+                console.log("currManager:" + currManager);
+                connection.query("SELECT * FROM employee WHERE manager_id = ?", [currManager], function (err, res) {
+                    if (err) throw err;
+                    console.table(res);
+                    sortEmployees();
+                });
             }
         });
+    });
+}
+
+function showEmployeesByRole(roleSelect) {
+    connection.query("SELECT * FROM role", function (err, res) {
+        if (err) throw err;
+        for (const role of res) {
+            if (role.title === roleSelect) {
+                currRole = role.id;
+                connection.query("SELECT * FROM employee WHERE role_id = ?", [currRole], function (err, res) {
+                    if (err) throw err;
+                    console.table(res);
+                    sortEmployees();
+                });
+                break;
+            }
+        }
     });
 }
 
@@ -171,8 +193,8 @@ function employeesByRole() {
     const roles = [];
     connection.query("SELECT * FROM role", function (err, res) {
         if (err) throw err;
-        for (let i = 0; i < res.length; i++) {
-            roles.push(res[i].title);
+        for (const role of res) {
+            roles.push(role.title);
         }
         inquirer.prompt({
             type: "list",
@@ -180,20 +202,7 @@ function employeesByRole() {
             message: "Please choose employee's role: ",
             choices: roles
         }).then(function (answer) {
-            connection.query("SELECT * FROM role", function (err, res) {
-                if (err) throw err;
-                for (let i = 0; i < res.length; i++) {
-                    if (res[i].title === answer.roleSelect) {
-                        currRole = res[i].id;
-                        connection.query("SELECT * FROM employee WHERE role_id = ?", [currRole], function (err, res) {
-                            if (err) throw err;
-                            console.table(res);
-                            sortEmployees();
-                        });
-                        break;
-                    }
-                }
-            });
+            showEmployeesByRole(answer.roleSelect);
         });
     });
 }
@@ -217,8 +226,8 @@ function addRole() {
     const departments = [];
     connection.query("SELECT * FROM department", function (err, response) {
         if (err) throw err;
-        for (let i = 0; i < response.length; i++) {
-            departments.push(response[i].name);
+        for (const department of response) {
+            departments.push(department.name);
         }
         inquirer.prompt([
             {
@@ -238,9 +247,9 @@ function addRole() {
                 choices: departments
             }
         ]).then(function (res) {
-            for (let i = 0; i < response.length; i++) {
-                if (departments[i] == res.roleDepartment) {
-                    currDepartment = response[i].id;
+            for (const [index, department] of response.entries()) {
+                if (departments[index] == res.roleDepartment) {
+                    currDepartment = department.id;
                     connection.query("INSERT INTO role SET ?",
                         {
                             title: res.roleTitle,
@@ -259,20 +268,45 @@ function addRole() {
     });
 }
 
+function insertEmployeeWithRole(answer) {
+    connection.query("SELECT * FROM role", function (err, res) {
+        if (err) throw err;
+        for (const role of res) {
+            if (role.title == answer.role) {
+                currRole = role.id;
+                connection.query("INSERT INTO employee SET ?",
+                    {
+                        first_name: answer.firstName,
+                        last_name: answer.lastName,
+                        role_id: currRole,
+                        manager_id: currManager
+                    },
+                    function (err) {
+                        if (err) throw err;
+                        console.log("Your employee was created successfully!");
+                        choiceAdd();
+                    }
+                );
+            }
+        }
+    });
+}
+
 function addEmployee() {
     const roles = [];
     const managers = [];
     connection.query("SELECT * FROM role", function (err, roleRes) {
         if (err) throw err;
-        for (let i = 0; i < roleRes.length; i++) {
-            roles.push(roleRes[i].title);
+        for (const role of roleRes) {
+            roles.push(role.title);
         }
         connection.query("SELECT * FROM employee WHERE role_id = ?", ["1"], function (err, res) {
             if (err) throw err;
             const name = [];
-            for (let i = 0; i < res.length; i++) {
-                name[i] = res[i].first_name + " " + res[i].last_name;
-                managers.push(name[i]);
+            for (const employee of res) {
+                const employeeName = fullName(employee);
+                name.push(employeeName);
+                managers.push(employeeName);
             }
             inquirer.prompt([
                 {
@@ -298,30 +332,10 @@ function addEmployee() {
                     choices: managers
                 }
             ]).then(function (answer) {
-                for (let i = 0; i < res.length; i++) {
-                    if (name[i] == answer.managerSelect) {
-                        currManager = res[i].id;
-                        connection.query("SELECT * FROM role", function (err, res) {
-                            if (err) throw err;
-                            for (let i = 0; i < res.length; i++) {
-                                if (res[i].title == answer.role) {
-                                    currRole = res[i].id;
-                                    connection.query("INSERT INTO employee SET ?",
-                                        {
-                                            first_name: answer.firstName,
-                                            last_name: answer.lastName,
-                                            role_id: currRole,
-                                            manager_id: currManager
-                                        },
-                                        function (err) {
-                                            if (err) throw err;
-                                            console.log("Your employee was created successfully!");
-                                            choiceAdd();
-                                        }
-                                    );
-                                }
-                            }
-                        });
+                for (const [index, employee] of res.entries()) {
+                    if (name[index] == answer.managerSelect) {
+                        currManager = employee.id;
+                        insertEmployeeWithRole(answer);
                     }
                 }
             });
@@ -334,9 +348,10 @@ function removeEmployee() {
     connection.query("SELECT * FROM employee", function (err, res) {
         if (err) throw err;
         const name = [];
-        for (let i = 0; i < res.length; i++) {
-            name[i] = res[i].first_name + " " + res[i].last_name;
-            employees.push(name[i]);
+        for (const employee of res) {
+            const employeeName = fullName(employee);
+            name.push(employeeName);
+            employees.push(employeeName);
         }
         inquirer.prompt([
             {
@@ -346,9 +361,9 @@ function removeEmployee() {
                 choices: employees
             }
         ]).then(function (answer) {
-            for (let i = 0; i < res.length; i++) {
-                if (name[i] == answer.employeeSelect) {
-                    currEmployee = res[i].id;
+            for (const [index, employee] of res.entries()) {
+                if (name[index] == answer.employeeSelect) {
+                    currEmployee = employee.id;
                     connection.query("DELETE FROM employee WHERE id = ?", [currEmployee], function (err) {
                         if (err) throw err;
                         console.log("Your employee was deleted successfully!");
@@ -364,8 +379,8 @@ function removeDepartment() {
     const departments = [];
     connection.query("SELECT * FROM department", function (err, res) {
         if (err) throw err;
-        for (let i = 0; i < res.length; i++) {
-            departments.push(res[i].name);
+        for (const department of res) {
+            departments.push(department.name);
         }
         inquirer.prompt([
             {
@@ -389,8 +404,8 @@ function removeRole() {
     const roles = [];
     connection.query("SELECT * FROM role", function (err, res) {
         if (err) throw err;
-        for (let i = 0; i < res.length; i++) {
-            roles.push(res[i].title);
+        for (const role of res) {
+            roles.push(role.title);
         }
         inquirer.prompt([
             {
@@ -410,20 +425,52 @@ function removeRole() {
     });
 }
 
+function applyRoleUpdate(newRole, response) {
+    for (const role of response) {
+        if (role.title == newRole) {
+            currRole = role.id;
+            connection.query("UPDATE employee SET role_id = ? WHERE id = ?", [currRole, currEmployee], function (err, res) {
+                if (err) throw err;
+                console.log("Your employee's role was updated successfully!");
+                choiceUpdate();
+            });
+        }
+    }
+}
+
+function promptForNewRole(name, employees, employeeSelect, roles, response) {
+    const employee = employees.find(function (employee, index) {
+        return name[index] == employeeSelect;
+    });
+    if (!employee) {
+        return;
+    }
+    currEmployee = employee.id;
+    inquirer.prompt({
+        type: "list",
+        name: "newRole",
+        message: "What would you like the new role of the employee to be?",
+        choices: roles
+    }).then(function (data) {
+        applyRoleUpdate(data.newRole, response);
+    });
+}
+
 function updateEmployeeRole() {
     const roles = [];
     connection.query("SELECT * FROM role", function (err, response) {
         if (err) throw err;
-        for (let i = 0; i < response.length; i++) {
-            roles.push(response[i].title);
+        for (const role of response) {
+            roles.push(role.title);
         }
         const employees = [];
         const name = [];
         connection.query("SELECT * FROM employee", function (err, res) {
             if (err) throw err;
-            for (let i = 0; i < res.length; i++) {
-                name[i] = res[i].first_name + " " + res[i].last_name;
-                employees.push(name[i]);
+            for (const employee of res) {
+                const employeeName = fullName(employee);
+                name.push(employeeName);
+                employees.push(employeeName);
             }
             inquirer.prompt({
                 type: "list",
@@ -432,51 +479,60 @@ function updateEmployeeRole() {
                 choices: employees
 
             }).then(function (answer) {
-                for (let i = 0; i < res.length; i++) {
-                    if (name[i] == answer.employeeSelect) {
-                        currEmployee = res[i].id;
-                        inquirer.prompt({
-                            type: "list",
-                            name: "newRole",
-                            message: "What would you like the new role of the employee to be?",
-                            choices: roles
-                        }).then(function (data) {
-                            for (let i = 0; i < response.length; i++) {
-                                if (response[i].title == data.newRole) {
-                                    currRole = response[i].id;
-                                    connection.query("UPDATE employee SET role_id = ? WHERE id = ?", [currRole, currEmployee], function (err, res) {
-                                        if (err) throw err;
-                                        console.log("Your employee's role was updated successfully!");
-                                        choiceUpdate();
-                                    });
-                                }
-                            }
-                        });
-                        break;
-                    }
-                }
+                promptForNewRole(name, res, answer.employeeSelect, roles, response);
             });
         });
 
     });
 }
 
+function applyManagerUpdate(newManager, response) {
+    for (const manager of response) {
+        const managerName = fullName(manager);
+        if (managerName == newManager) {
+            currManager = manager.id;
+            connection.query("UPDATE employee SET manager_id = ? WHERE id = ?", [currManager, currEmployee], function (err, res) {
+                if (err) throw err;
+                console.log("Your employee's manager was updated successfully!");
+                choiceUpdate();
+            });
+        }
+    }
+}
+
+function promptForNewManager(name, employees, employeeSelect, managers, response) {
+    const employee = employees.find(function (employee, index) {
+        return name[index] == employeeSelect;
+    });
+    if (!employee) {
+        return;
+    }
+    currEmployee = employee.id;
+    inquirer.prompt({
+        type: "list",
+        name: "newManager",
+        message: "Who would you like to be the new manager of the employee?",
+        choices: managers
+    }).then(function (data) {
+        applyManagerUpdate(data.newManager, response);
+    });
+}
+
 function updateEmployeeManager() {
     const managers = [];
-    const managerName = [];
     connection.query("SELECT * FROM employee WHERE role_id = ?", ["1"], function (err, response) {
         if (err) throw err;
-        for (let i = 0; i < response.length; i++) {
-            managerName[i] = response[i].first_name + " " + response[i].last_name;
-            managers.push(managerName[i]);
+        for (const manager of response) {
+            managers.push(fullName(manager));
         }
         const employees = [];
         const name = [];
         connection.query("SELECT * FROM employee", function (err, res) {
             if (err) throw err;
-            for (let i = 0; i < res.length; i++) {
-                name[i] = res[i].first_name + " " + res[i].last_name;
-                employees.push(name[i]);
+            for (const employee of res) {
+                const employeeName = fullName(employee);
+                name.push(employeeName);
+                employees.push(employeeName);
             }
             inquirer.prompt({
                 type: "list",
@@ -485,30 +541,7 @@ function updateEmployeeManager() {
                 choices: employees
 
             }).then(function (answer) {
-                for (let i = 0; i < res.length; i++) {
-                    if (name[i] == answer.employeeSelect) {
-                        currEmployee = res[i].id;
-                        inquirer.prompt({
-                            type: "list",
-                            name: "newManager",
-                            message: "Who would you like to be the new manager of the employee?",
-                            choices: managers
-                        }).then(function (data) {
-                            for (let i = 0; i < response.length; i++) {
-                                managerName[i] = response[i].first_name + " " + response[i].last_name;
-                                if (managerName[i] == data.newManager) {
-                                    currManager = response[i].id;
-                                    connection.query("UPDATE employee SET manager_id = ? WHERE id = ?", [currManager, currEmployee], function (err, res) {
-                                        if (err) throw err;
-                                        console.log("Your employee's manager was updated successfully!");
-                                        choiceUpdate();
-                                    });
-                                }
-                            }
-                        });
-                        break;
-                    }
-                }
+                promptForNewManager(name, res, answer.employeeSelect, managers, response);
             });
         });
 
